@@ -11,10 +11,11 @@ use super::POPUP_PADDING;
 use super::POPUP_ROW_HEIGHT;
 use super::POPUP_WIDTH;
 
-use super::super::avatar::{person_avatar, square_avatar};
+use super::super::avatar::{bot_tile, person_avatar, square_avatar};
 use super::super::widgets::symbol;
 use crate::data::Directory;
 use crate::runtime;
+use crate::sidebar_model::Face;
 use crate::theme::{self, ElevatedSurface as _};
 use crate::views::title_bar::TITLE_BAR_HEIGHT;
 use gpui_kit::component::{h_flex, input::InlineToken, v_flex};
@@ -62,6 +63,7 @@ fn candidate_subtitle(candidate: &MentionCandidate) -> String {
         MentionCandidate::Team { .. } => "Team".to_owned(),
         MentionCandidate::Tag { .. } => "Tag".to_owned(),
         MentionCandidate::Everyone { .. } => String::new(),
+        MentionCandidate::Bot { name, .. } => name.clone(),
     }
 }
 
@@ -73,6 +75,14 @@ fn candidate_avatar(candidate: &MentionCandidate, directory: &Directory) -> AnyE
         }
         MentionCandidate::Everyone { .. } => symbol_avatar("group", 28., 14.),
         MentionCandidate::Tag { .. } => symbol_avatar("tag", 28., 7.),
+        MentionCandidate::Bot { bot_id, name } => bot_tile(
+            directory,
+            &Face {
+                user_id: Some(bot_user_id(bot_id)),
+                name: name.clone(),
+            },
+            28.,
+        ),
         other => square_avatar(name, candidate_key(other), 28., 7.).into_any_element(),
     }
 }
@@ -97,7 +107,13 @@ fn candidate_key(candidate: &MentionCandidate) -> &str {
         MentionCandidate::Team { team_id, .. } => team_id,
         MentionCandidate::Everyone { chat_id } => chat_id,
         MentionCandidate::Tag { tag_id, .. } => tag_id,
+        MentionCandidate::Bot { bot_id, .. } => bot_id,
     }
+}
+
+/// The directory keys a bot's name and picture by its `28:` id.
+fn bot_user_id(bot_id: &str) -> String {
+    format!("{}{bot_id}", store::BOT_MRI_PREFIX)
 }
 
 impl Composer {
@@ -168,8 +184,19 @@ impl Composer {
         let Some(popup) = self.popup.as_mut().filter(|popup| popup.query == query) else {
             return;
         };
+        let bots: Vec<String> = candidates
+            .iter()
+            .filter_map(|candidate| match candidate {
+                MentionCandidate::Bot { bot_id, .. } => Some(bot_user_id(bot_id)),
+                _ => None,
+            })
+            .collect();
         popup.candidates = candidates;
         popup.highlighted = 0;
+        if !bots.is_empty() {
+            self.app
+                .update(cx, |state, cx| state.request_avatars(bots, cx));
+        }
         cx.notify();
     }
     pub(super) fn accept_mention(&mut self, window: &mut Window, cx: &mut Context<Self>) {

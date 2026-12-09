@@ -276,6 +276,45 @@ pub struct Team {
 
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
+pub struct InstalledApp {
+    pub teams_app_definition: Option<AppDefinition>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AppDefinition {
+    pub teams_app_id: Option<String>,
+    pub display_name: Option<String>,
+    pub bot: Option<AppBot>,
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+pub struct AppBot {
+    pub id: String,
+}
+
+/// A bot of an app installed in a team: what `@` offers and what a bot mention names.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TeamBot {
+    pub bot_id: String,
+    pub app_id: Option<String>,
+    pub name: String,
+}
+
+impl InstalledApp {
+    pub fn bot(self) -> Option<TeamBot> {
+        let definition = self.teams_app_definition?;
+        let bot = definition.bot?;
+        Some(TeamBot {
+            name: definition.display_name.unwrap_or_default(),
+            app_id: definition.teams_app_id,
+            bot_id: bot.id,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct Tag {
     pub id: String,
     pub display_name: String,
@@ -301,4 +340,28 @@ pub struct Presence {
     pub user_id: String,
     pub availability: String,
     pub activity: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn installed_apps_keep_only_the_ones_with_a_bot() {
+        let apps: Vec<InstalledApp> = serde_json::from_value(serde_json::json!([
+            {"teamsAppDefinition": {"teamsAppId": "app-1", "displayName": "Helper", "bot": {"id": "bot-1"}}},
+            {"teamsAppDefinition": {"teamsAppId": "app-2", "displayName": "Wiki", "bot": null}},
+            {"teamsAppDefinition": null}
+        ]))
+        .expect("parsed");
+        let bots: Vec<TeamBot> = apps.into_iter().filter_map(InstalledApp::bot).collect();
+        assert_eq!(
+            bots,
+            vec![TeamBot {
+                bot_id: "bot-1".into(),
+                app_id: Some("app-1".into()),
+                name: "Helper".into(),
+            }]
+        );
+    }
 }

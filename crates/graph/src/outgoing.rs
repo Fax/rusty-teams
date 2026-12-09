@@ -7,11 +7,25 @@ use serde_json::{Value, json};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum MentionTarget {
-    User { user_id: String },
-    Channel { channel_id: String },
-    Team { team_id: String },
-    Everyone { chat_id: String },
-    Tag { tag_id: String },
+    User {
+        user_id: String,
+    },
+    Channel {
+        channel_id: String,
+    },
+    Team {
+        team_id: String,
+    },
+    Everyone {
+        chat_id: String,
+    },
+    Tag {
+        tag_id: String,
+    },
+    /// `bot_id` is the bot's id from the app manifest (`teamsAppDefinition.bot.id`).
+    Bot {
+        bot_id: String,
+    },
 }
 
 /// `id` matches the `<at id="n">` tag in the html body.
@@ -39,6 +53,9 @@ impl OutgoingMention {
             }),
             MentionTarget::Tag { tag_id } => json!({
                 "tag": {"id": tag_id, "displayName": self.text}
+            }),
+            MentionTarget::Bot { bot_id } => json!({
+                "application": {"id": bot_id, "displayName": self.text, "applicationIdentityType": "bot"}
             }),
         };
         json!({"id": self.id, "mentionText": self.text, "mentioned": mentioned})
@@ -245,6 +262,22 @@ mod tests {
             "team"
         );
         assert_eq!(team["mentioned"]["conversation"]["id"], "t");
+    }
+
+    #[test]
+    fn bot_mentions_name_the_application_as_a_bot() {
+        let bot = mention(
+            0,
+            "Helper",
+            MentionTarget::Bot {
+                bot_id: "bot-1".into(),
+            },
+        )
+        .to_json();
+        assert_eq!(
+            bot,
+            json!({"id": 0, "mentionText": "Helper", "mentioned": {"application": {"id": "bot-1", "displayName": "Helper", "applicationIdentityType": "bot"}}})
+        );
     }
 
     #[test]

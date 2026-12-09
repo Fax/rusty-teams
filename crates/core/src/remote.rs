@@ -200,6 +200,10 @@ pub trait Remote {
         Err(Error::Unsupported("team tags"))
     }
 
+    async fn team_bots(&self, _team_id: &str) -> Result<Vec<graph::TeamBot>> {
+        Err(Error::Unsupported("team bots"))
+    }
+
     async fn channel_description(&self, _team_id: &str, _channel_id: &str) -> Result<String> {
         Err(Error::Unsupported("channel description"))
     }
@@ -1145,6 +1149,10 @@ impl Remote for Graph {
 
     async fn team_tags(&self, team_id: &str) -> Result<Vec<Tag>> {
         Ok(Graph::team_tags(self, team_id).await?)
+    }
+
+    async fn team_bots(&self, team_id: &str) -> Result<Vec<graph::TeamBot>> {
+        Ok(Graph::team_bots(self, team_id).await?)
     }
 
     async fn channel_description(&self, team_id: &str, channel_id: &str) -> Result<String> {

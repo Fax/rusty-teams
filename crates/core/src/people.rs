@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 
-use graph::{Tag, User};
+use graph::{Tag, TeamBot, User};
 
 use crate::engine::{Conversation, META_USER_ID, SyncEngine};
 use crate::error::Result;
@@ -11,7 +11,7 @@ const DIRECTORY_CACHE_TTL: Duration = Duration::from_secs(300);
 const DIRECTORY_CACHE_MAX_QUERIES: usize = 64;
 const DIRECTORY_MIN_QUERY_CHARS: usize = 2;
 const RECENT_SENDERS_SCANNED: usize = 200;
-const TAG_CACHE_TTL: Duration = Duration::from_secs(300);
+const TEAM_CACHE_TTL: Duration = Duration::from_secs(300);
 const GROUP_CHAT_KIND: &str = "group";
 pub const EVERYONE_MENTION_TEXT: &str = "Everyone";
 
@@ -49,6 +49,11 @@ pub enum MentionCandidate {
         name: String,
         member_count: Option<u32>,
     },
+    /// The bot of an app installed in the channel's team; `name` is the app's name, as Teams shows it.
+    Bot {
+        bot_id: String,
+        name: String,
+    },
 }
 
 impl MentionCandidate {
@@ -57,7 +62,8 @@ impl MentionCandidate {
             MentionCandidate::Person(person) => &person.display_name,
             MentionCandidate::Channel { name, .. }
             | MentionCandidate::Team { name, .. }
-            | MentionCandidate::Tag { name, .. } => name,
+            | MentionCandidate::Tag { name, .. }
+            | MentionCandidate::Bot { name, .. } => name,
             MentionCandidate::Everyone { .. } => EVERYONE_MENTION_TEXT,
         }
     }
@@ -76,24 +82,33 @@ impl MentionCandidate {
                 crate::MentionInput::everyone(chat_id, EVERYONE_MENTION_TEXT)
             }
             MentionCandidate::Tag { tag_id, name, .. } => crate::MentionInput::tag(tag_id, name),
+            MentionCandidate::Bot { bot_id, name } => crate::MentionInput::bot(bot_id, name),
         }
     }
 }
 
-#[derive(Default)]
-pub(crate) struct TagCache {
-    entries: std::collections::HashMap<String, (Instant, Vec<Tag>)>,
+/// Per-team lists (tags, bots) kept in memory for five minutes.
+pub(crate) struct TeamCache<T> {
+    entries: std::collections::HashMap<String, (Instant, Vec<T>)>,
 }
 
-impl TagCache {
-    fn get(&self, team_id: &str) -> Option<Vec<Tag>> {
-        let (stored_at, tags) = self.entries.get(team_id)?;
-        (stored_at.elapsed() < TAG_CACHE_TTL).then(|| tags.clone())
+impl<T> Default for TeamCache<T> {
+    fn default() -> Self {
+        TeamCache {
+            entries: std::collections::HashMap::new(),
+        }
+    }
+}
+
+impl<T: Clone> TeamCache<T> {
+    fn get(&self, team_id: &str) -> Option<Vec<T>> {
+        let (stored_at, items) = self.entries.get(team_id)?;
+        (stored_at.elapsed() < TEAM_CACHE_TTL).then(|| items.clone())
     }
 
-    fn put(&mut self, team_id: &str, tags: Vec<Tag>) {
+    fn put(&mut self, team_id: &str, items: Vec<T>) {
         self.entries
-            .insert(team_id.to_owned(), (Instant::now(), tags));
+            .insert(team_id.to_owned(), (Instant::now(), items));
     }
 }
 
@@ -138,6 +153,17 @@ impl<R: Remote> SyncEngine<R> {
         Ok(users)
     }
 
+    /// Bots of the apps installed in the team, cached in memory for five minutes per team; a failed load is cached as no bots.
+    pub async fn team_bots(&self, team_id: &str) -> Result<Vec<TeamBot>> {
+        if let Some(cached) = self.bot_lock().get(team_id) {
+            return Ok(cached);
+        }
+        let bots = self.remote.team_bots(team_id).await;
+        self.bot_lock()
+            .put(team_id, bots.as_ref().cloned().unwrap_or_default());
+        bots
+    }
+
     /// The team's tags, cached in memory for five minutes per team; a failed load is cached as no tags.
     pub async fn team_tags(&self, team_id: &str) -> Result<Vec<Tag>> {
         if let Some(cached) = self.tag_lock().get(team_id) {
@@ -150,7 +176,8 @@ impl<R: Remote> SyncEngine<R> {
     }
 
     /// Autocomplete for `@`: Everyone in a group chat, members of the conversation, then (channels) the channel,
-    /// its team and the team's tags, then the directory. A failing tag or directory lookup still returns the local part.
+    /// its team, the team's tags and the bots installed in the team, then the directory. A failing tag, bot or
+    /// directory lookup still returns the local part.
     pub async fn mention_candidates(
         &self,
         conversation_id: &str,
@@ -178,6 +205,9 @@ impl<R: Remote> SyncEngine<R> {
             ));
             if let Ok(tags) = self.team_tags(team_id).await {
                 candidates.extend(ranked(tags.into_iter().map(tag_candidate), &query));
+            }
+            if let Ok(bots) = self.team_bots(team_id).await {
+                candidates.extend(ranked(bots.into_iter().map(bot_candidate), &query));
             }
         }
         let local_people = candidates
@@ -259,8 +289,14 @@ impl<R: Remote> SyncEngine<R> {
         Ok(channel.into_iter().chain(team))
     }
 
-    fn tag_lock(&self) -> std::sync::MutexGuard<'_, TagCache> {
+    fn tag_lock(&self) -> std::sync::MutexGuard<'_, TeamCache<Tag>> {
         self.tag_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn bot_lock(&self) -> std::sync::MutexGuard<'_, TeamCache<TeamBot>> {
+        self.bot_cache
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
@@ -277,6 +313,13 @@ fn tag_candidate(tag: Tag) -> MentionCandidate {
         tag_id: tag.id,
         name: tag.display_name,
         member_count: tag.member_count,
+    }
+}
+
+fn bot_candidate(bot: TeamBot) -> MentionCandidate {
+    MentionCandidate::Bot {
+        bot_id: bot.bot_id,
+        name: bot.name,
     }
 }
 
