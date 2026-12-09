@@ -247,8 +247,6 @@ pub struct ConversationView {
     reply_root: Option<String>,
     reply_drafts: HashMap<String, Outgoing>,
     feed_stash: Option<FeedStash>,
-    feed_rows_seen: Rc<Cell<usize>>,
-    feed_at_top: bool,
     older_anchor: Option<String>,
     draft: Entity<NewChatDraft>,
     draft_active: bool,
@@ -808,8 +806,6 @@ impl ConversationView {
             reply_root: None,
             reply_drafts: HashMap::new(),
             feed_stash: None,
-            feed_rows_seen: Rc::new(Cell::new(usize::MAX)),
-            feed_at_top: true,
             older_anchor: None,
             draft,
             draft_active: false,
@@ -1689,13 +1685,8 @@ impl Render for ConversationView {
         }
         let in_feed = self.in_feed();
         let detached = self.is_detached();
-        let rows_seen = self.feed_rows_seen.replace(usize::MAX);
-        if in_feed && rows_seen != usize::MAX {
-            self.feed_at_top = rows_seen == 0;
-        }
         let forward_selection = self.active_forward_selection(cx);
         let rows = self.rows.clone();
-        let rows_seen = self.feed_rows_seen.clone();
         let env = RenderEnv {
             view: cx.weak_entity(),
             app: self.app.clone(),
@@ -1733,7 +1724,6 @@ impl Render for ConversationView {
             "messages",
             self.scroller.clone(),
             move |index, window, cx| {
-                rows_seen.set(rows_seen.get().min(index));
                 let rows = rows.borrow();
                 let row = match rows.get(index) {
                     Some(Row::Message(message)) => {
@@ -1912,7 +1902,7 @@ impl Render for ConversationView {
         let empty_channel = in_feed && self.rows.borrow().is_empty();
         let new_post = self.render_new_post(cx);
         self.watch_feed_scroll(cx);
-        let feed_scrolled = new_post.is_some() && self.scroller.read(cx).is_scrolled_from_top();
+        let feed_scrolled = new_post.is_some() && self.scroller.read(cx).is_scrolled_up();
         let body = if drafting && self.current.is_none() && self.rows.borrow().is_empty() {
             let draft = self.draft.read(cx);
             let group_name = draft.group_name(cx);
@@ -1945,7 +1935,6 @@ impl Render for ConversationView {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .children(new_post.map(|post| runway(post, comfy)))
             .child(
                 div()
                     .debug_selector(|| TIMELINE_TAG.into())
@@ -1967,7 +1956,7 @@ impl Render for ConversationView {
                         timeline.child(
                             edge_divider(FEED_EDGE_TAG)
                                 .absolute()
-                                .top_0()
+                                .bottom_0()
                                 .left_0()
                                 .right_0(),
                         )
@@ -1978,6 +1967,7 @@ impl Render for ConversationView {
                 self.render_draft_error(cx)
                     .map(|error| runway(error, comfy)),
             )
+            .children(new_post.map(|post| runway(post, comfy)))
             .when(
                 !in_feed && !recap_active && !self.shared_active(),
                 |column| match &forward_selection {

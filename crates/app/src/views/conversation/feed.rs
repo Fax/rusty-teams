@@ -24,7 +24,6 @@ const FEED_CARD_TOP: f32 = 12.;
 pub(super) struct FeedStash {
     scroller: Entity<MessageScrollerState>,
     rows: Rc<RefCell<Vec<Row>>>,
-    near_top: bool,
 }
 
 pub(super) fn subject_input(
@@ -401,7 +400,6 @@ impl ConversationView {
             let stash = FeedStash {
                 scroller: self.scroller.clone(),
                 rows: self.rows.clone(),
-                near_top: self.feed_at_top,
             };
             self.feed_stash = Some(stash);
             self.scroller = cx.new(|cx| MessageScrollerState::new(0, cx));
@@ -420,7 +418,6 @@ impl ConversationView {
             Some(stash) => {
                 self.scroller = stash.scroller;
                 self.rows = stash.rows;
-                self.feed_at_top = stash.near_top;
                 true
             }
             None => false,
