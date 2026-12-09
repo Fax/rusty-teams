@@ -1146,7 +1146,7 @@ pub fn thread_list_rows(
         .map(|(id, (record, _))| (*id, *record))
         .collect();
     let mut threads = group_threads(records);
-    threads.sort_by_key(|thread| std::cmp::Reverse(last_activity(thread, &records_by_id)));
+    threads.sort_by_key(|thread| last_activity(thread, &records_by_id));
     let mut rows: Vec<Row> = threads
         .iter()
         .filter_map(|thread| {
@@ -1174,15 +1174,16 @@ pub fn thread_list_rows(
         })
         .collect();
     if has_older {
-        rows.push(Row::LoadOlder);
+        rows.insert(0, Row::LoadOlder);
     }
     rows
 }
 
+/// Local posts and replies go to the bottom of the feed, where the newest activity is.
 pub fn place_local_rows(rows: &mut Vec<Row>, local: Vec<MessageRow>) {
     for message in local {
         let Some(root_id) = message.reply_root.clone() else {
-            rows.insert(0, Row::Post(Box::new(PostRow::local(message))));
+            rows.push(Row::Post(Box::new(PostRow::local(message))));
             continue;
         };
         let position = rows
@@ -1193,7 +1194,7 @@ pub fn place_local_rows(rows: &mut Vec<Row>, local: Vec<MessageRow>) {
             if let Row::Post(post) = &mut row {
                 post.replies.push(message);
             }
-            rows.insert(0, row);
+            rows.push(row);
         }
     }
 }
@@ -1704,7 +1705,7 @@ mod tests {
     }
 
     #[test]
-    fn feed_orders_posts_by_last_activity_newest_first() {
+    fn feed_orders_posts_by_last_activity_newest_last() {
         let records = vec![
             record("r1", None, 8, 6),
             record("r2", None, 9, 6),
@@ -1712,7 +1713,7 @@ mod tests {
             record("x1", Some("r1"), 11, 6),
         ];
         let rows = thread_list_rows(&records, &context(), false);
-        assert_eq!(keys(&rows), vec!["r1", "r3", "r2"]);
+        assert_eq!(keys(&rows), vec!["r2", "r3", "r1"]);
     }
 
     #[test]
@@ -1730,10 +1731,10 @@ mod tests {
     }
 
     #[test]
-    fn feed_puts_load_older_at_the_bottom() {
+    fn feed_puts_load_older_at_the_top() {
         let records = vec![record("r1", None, 8, 6), record("r2", None, 9, 6)];
         let rows = thread_list_rows(&records, &context(), true);
-        assert_eq!(keys(&rows), vec!["r2", "r1", LOAD_OLDER_KEY]);
+        assert_eq!(keys(&rows), vec![LOAD_OLDER_KEY, "r1", "r2"]);
     }
 
     #[test]
@@ -1811,7 +1812,7 @@ mod tests {
     }
 
     #[test]
-    fn local_reply_lands_in_its_post_and_local_post_on_top() {
+    fn local_reply_moves_its_post_to_the_bottom_and_local_post_comes_last() {
         let records = vec![
             record("r1", None, 8, 6),
             record("r2", None, 9, 6),
@@ -1822,8 +1823,8 @@ mod tests {
         pending_reply.reply_root = Some("r2".into());
         let pending_post = message_row(&record("pending-2", None, 12, 6), &context());
         place_local_rows(&mut rows, vec![pending_reply, pending_post]);
-        assert_eq!(keys(&rows), vec!["pending-2", "r2", "r1", LOAD_OLDER_KEY]);
-        let replies: Vec<&str> = post_of(&rows[1])
+        assert_eq!(keys(&rows), vec![LOAD_OLDER_KEY, "r1", "r2", "pending-2"]);
+        let replies: Vec<&str> = post_of(&rows[2])
             .replies
             .iter()
             .map(|reply| reply.key.as_str())
@@ -1846,10 +1847,10 @@ mod tests {
         with_subject.subject = Some("Release plan".into());
         let rows = thread_list_rows(&[with_subject, record("r2", None, 7, 6)], &context(), false);
         assert_eq!(
-            post_of(&rows[0]).root.subject.as_deref(),
+            post_of(&rows[1]).root.subject.as_deref(),
             Some("Release plan")
         );
-        assert_eq!(post_of(&rows[1]).root.subject, None);
+        assert_eq!(post_of(&rows[0]).root.subject, None);
     }
 
     #[test]

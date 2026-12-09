@@ -3109,6 +3109,19 @@ mod frames {
     }
 
     #[gpui_kit::test]
+    fn post_in_channel_sits_below_the_feed(cx: &mut TestAppContext) {
+        let mut visual = open_channel(cx, crate::views::post_card::POST_IN_CHANNEL_TAG);
+        let card = visual
+            .debug_bounds(crate::views::post_card::POST_IN_CHANNEL_TAG)
+            .expect("post in channel card");
+        let timeline = visual.debug_bounds(TIMELINE_TAG).expect("timeline");
+        assert!(
+            card.top() >= timeline.bottom() - px(INSET_TOLERANCE),
+            "post in channel {card:?} sits under the timeline {timeline:?}"
+        );
+    }
+
+    #[gpui_kit::test]
     fn the_new_post_is_one_card_with_subject_divider_format_bar_and_post_button(
         cx: &mut TestAppContext,
     ) {
@@ -3256,17 +3269,17 @@ mod frames {
         let timeline = visual.debug_bounds(TIMELINE_TAG).expect("timeline");
         visual.simulate_event(ScrollWheelEvent {
             position: timeline.center(),
-            delta: ScrollDelta::Pixels(point(px(0.), px(-400.))),
+            delta: ScrollDelta::Pixels(point(px(0.), px(400.))),
             ..Default::default()
         });
         collect(&mut visual, Some(FEED_EDGE_TAG));
         let edge = visual.debug_bounds(FEED_EDGE_TAG).expect("feed edge");
         let timeline = visual.debug_bounds(TIMELINE_TAG).expect("timeline");
         assert!(
-            (f32::from(edge.top() - timeline.top())).abs() < INSET_TOLERANCE
+            (f32::from(edge.bottom() - timeline.bottom())).abs() < INSET_TOLERANCE
                 && (f32::from(edge.left() - timeline.left())).abs() < INSET_TOLERANCE
                 && (f32::from(timeline.right() - edge.right())).abs() < INSET_TOLERANCE,
-            "edge {edge:?} runs across the top of the timeline {timeline:?}"
+            "edge {edge:?} runs across the bottom of the timeline {timeline:?}"
         );
     }
 

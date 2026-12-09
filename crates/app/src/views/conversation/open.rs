@@ -45,7 +45,6 @@ impl ConversationView {
         });
         self.close_new_post(cx);
         self.feed_stash = None;
-        self.feed_at_top = true;
         self.restore_subject(None, window, cx);
         self.toolbar_hovered = None;
         self.reset_copilot();
@@ -832,11 +831,10 @@ impl ConversationView {
         let old_rows = std::mem::replace(&mut *self.rows.borrow_mut(), new_rows);
         self.drop_stale_reaction_details();
         let new_len = self.rows.borrow().len();
-        let in_feed = self.in_feed();
         let older_anchor = self.older_anchor.take().and_then(|key| {
             let top_was_loader = matches!(old_rows.first(), Some(Row::LoadOlder));
             let index = self.rows.borrow().iter().position(|row| row.key() == key)?;
-            (top_was_loader && !in_feed).then_some(index)
+            top_was_loader.then_some(index)
         });
         if reset {
             let marker_index = self
@@ -844,13 +842,8 @@ impl ConversationView {
                 .borrow()
                 .iter()
                 .position(|row| matches!(row, Row::Message(message) if message.new_marker));
-            self.feed_at_top = true;
             self.scroller.update(cx, |scroller, cx| {
                 scroller.reset(new_len, cx);
-                if in_feed {
-                    scroller.scroll_to_item(0, cx);
-                    return;
-                }
                 match marker_index {
                     Some(index) if !scroller.scroll_to_item(index, cx) => {
                         scroller.scroll_to_end(cx)
@@ -871,19 +864,13 @@ impl ConversationView {
                 changed_indices(&old_rows, &new_rows),
             )
         };
-        let top_changed = splice
-            .as_ref()
-            .is_some_and(|splice| splice.range.start == 0);
-        let keep_top = in_feed && (old_rows.is_empty() || (self.feed_at_top && top_changed));
         self.scroller.update(cx, |scroller, cx| {
             if let Some(splice) = splice
                 && !scroller.splice(splice.range, splice.count, cx)
             {
                 scroller.reset(new_len, cx);
             }
-            if keep_top {
-                scroller.scroll_to_item(0, cx);
-            } else if let Some(index) = older_anchor {
+            if let Some(index) = older_anchor {
                 scroller.scroll_to_item(index, cx);
             }
             for index in changed {

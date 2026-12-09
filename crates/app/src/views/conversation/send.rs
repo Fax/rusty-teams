@@ -268,12 +268,7 @@ impl ConversationView {
         }
         self.notice = None;
         self.rebuild(false, cx);
-        if self.in_feed() {
-            if thread_root_id.is_none() {
-                self.scroller
-                    .update(cx, |scroller, cx| scroller.scroll_to_item(0, cx));
-            }
-        } else {
+        if !self.in_feed() || thread_root_id.is_none() {
             self.scroller
                 .update(cx, |scroller, cx| scroller.scroll_to_end(cx));
         }
