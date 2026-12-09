@@ -1168,6 +1168,15 @@ impl Remote for Handle {
         ])
     }
 
+    async fn team_bots(&self, team_id: &str) -> Result<Vec<graph::TeamBot>> {
+        self.record(format!("bots {team_id}"));
+        Ok(vec![graph::TeamBot {
+            bot_id: "bot-helper".into(),
+            app_id: Some("app-helper".into()),
+            name: "Helper".into(),
+        }])
+    }
+
     async fn search_people(&self, query: &str) -> Result<Vec<User>> {
         self.record(format!("search {query}"));
         let configured = self.directory_users.lock().unwrap().clone();

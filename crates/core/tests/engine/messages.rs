@@ -685,12 +685,12 @@ async fn people_candidates_list_members_first_then_the_directory_without_duplica
     assert!(engine.mention_candidates("unknown", "a", 5).await.is_err());
 }
 #[tokio::test]
-async fn channel_candidates_offer_recent_senders_the_channel_and_its_team() {
+async fn channel_candidates_offer_recent_senders_the_channel_its_team_and_its_bots() {
     let fake = Arc::new(Fake::default());
     let engine = channel_engine(&fake).await;
     engine.fetch_newer(CHANNEL).await.unwrap();
     let all = engine.mention_candidates(CHANNEL, "", 10).await.unwrap();
-    assert_eq!(all.len(), 4);
+    assert_eq!(all.len(), 5);
     assert!(matches!(&all[0], MentionCandidate::Person(person) if person.user_id == "user-ada"));
     assert!(
         matches!(&all[1], MentionCandidate::Channel { channel_id, .. } if channel_id == CHANNEL)
@@ -699,6 +699,7 @@ async fn channel_candidates_offer_recent_senders_the_channel_and_its_team() {
     assert!(
         matches!(&all[3], MentionCandidate::Tag { tag_id, member_count: Some(4), .. } if tag_id == "tag-design")
     );
+    assert!(matches!(&all[4], MentionCandidate::Bot { bot_id, .. } if bot_id == "bot-helper"));
     let design = engine
         .mention_candidates(CHANNEL, "desi", 10)
         .await
@@ -714,6 +715,20 @@ async fn channel_candidates_offer_recent_senders_the_channel_and_its_team() {
         .filter(|call| call.starts_with("tags"))
         .count();
     assert_eq!(tag_loads, 1);
+    let bot_loads = fake
+        .calls()
+        .into_iter()
+        .filter(|call| call.starts_with("bots"))
+        .count();
+    assert_eq!(bot_loads, 1);
+    let helper = engine
+        .mention_candidates(CHANNEL, "help", 10)
+        .await
+        .unwrap();
+    assert_eq!(
+        helper[0].to_mention(),
+        MentionInput::bot("bot-helper", "Helper")
+    );
     let squad = engine.mention_candidates(CHANNEL, "squ", 10).await.unwrap();
     assert_eq!(squad[0].to_mention(), MentionInput::team("team-1", "Squad"));
 }

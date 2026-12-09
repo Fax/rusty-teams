@@ -242,6 +242,14 @@ pub fn joined_teams() -> String {
     format!("{GRAPH}/v1.0/me/joinedTeams?$select=id,displayName")
 }
 
+/// Apps installed in a team, with the bot of each app that has one.
+pub fn team_installed_apps(team_id: &str) -> String {
+    format!(
+        "{GRAPH}/v1.0/teams/{}/installedApps?$expand=teamsAppDefinition($expand=bot)",
+        segment(team_id)
+    )
+}
+
 pub fn team_tags(team_id: &str) -> String {
     format!(
         "{GRAPH}/v1.0/teams/{}/tags?$select=id,displayName,memberCount",

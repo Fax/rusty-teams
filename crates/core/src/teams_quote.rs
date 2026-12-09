@@ -71,7 +71,7 @@ pub(crate) fn message_properties(
     }))
 }
 
-/// The chatsvc `mentions` entries; `None` for a team or tag mention (their chatsvc ids are not at hand).
+/// The chatsvc `mentions` entries; `None` for a team, tag or bot mention (their chatsvc shape is not known).
 pub(crate) fn mention_entries(mentions: &[OutgoingMention]) -> Option<Vec<Value>> {
     mentions.iter().map(mention_entry).collect()
 }
@@ -81,7 +81,9 @@ fn mention_entry(mention: &OutgoingMention) -> Option<Value> {
         MentionTarget::User { user_id } => (user_mri(user_id), "person"),
         MentionTarget::Everyone { chat_id } => (chat_id.clone(), "everyone"),
         MentionTarget::Channel { channel_id } => (channel_id.clone(), "channel"),
-        MentionTarget::Team { .. } | MentionTarget::Tag { .. } => return None,
+        MentionTarget::Team { .. } | MentionTarget::Tag { .. } | MentionTarget::Bot { .. } => {
+            return None;
+        }
     };
     Some(json!({
         "@type": MENTION_ITEMTYPE,

@@ -4,7 +4,7 @@ use serde_json::Value;
 use session::{ApiResponse, GRAPH, Method, Request, Scope, Session};
 
 use crate::error::{Error, Result};
-use crate::models::{Channel, Message, Tag, Team, User};
+use crate::models::{Channel, InstalledApp, Message, Tag, Team, TeamBot, User};
 use crate::page::Page;
 use crate::urls;
 
@@ -71,6 +71,17 @@ impl Graph {
     pub async fn joined_teams(&self) -> Result<Vec<Team>> {
         self.get_all(&urls::joined_teams(), Scope::graph("Team.ReadBasic.All"))
             .await
+    }
+
+    /// Bots of the apps installed in the team, in the order Graph lists the apps.
+    pub async fn team_bots(&self, team_id: &str) -> Result<Vec<TeamBot>> {
+        let apps: Vec<InstalledApp> = self
+            .get_all(
+                &urls::team_installed_apps(team_id),
+                Scope::graph("TeamsAppInstallation.ReadForTeam"),
+            )
+            .await?;
+        Ok(apps.into_iter().filter_map(InstalledApp::bot).collect())
     }
 
     pub async fn team_tags(&self, team_id: &str) -> Result<Vec<Tag>> {

@@ -42,6 +42,10 @@ enum Command {
         #[arg(long)]
         database: Option<PathBuf>,
     },
+    /// List the bots of the apps installed in teams whose name contains the text.
+    Bots {
+        team: String,
+    },
 }
 
 async fn run(arguments: Arguments) -> BoxedResult<()> {
@@ -71,6 +75,24 @@ async fn run(arguments: Arguments) -> BoxedResult<()> {
             chat_limit,
         } => cache_commands::sync(graph, database, chat_limit).await?,
         Command::Open { title, database } => cache_commands::open(graph, database, &title).await?,
+        Command::Bots { team } => {
+            let needle = team.to_lowercase();
+            for joined in graph.joined_teams().await? {
+                let name = joined.display_name.clone();
+                if !name.to_lowercase().contains(&needle) {
+                    continue;
+                }
+                match graph.team_bots(&joined.id).await {
+                    Ok(bots) => {
+                        println!("{name}: {} bots", bots.len());
+                        for bot in bots {
+                            println!("  {} (bot {})", bot.name, bot.bot_id);
+                        }
+                    }
+                    Err(error) => println!("{name}: failed: {error}"),
+                }
+            }
+        }
     }
     eprintln!("done in {} ms", started.elapsed().as_millis());
     Ok(())

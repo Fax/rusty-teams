@@ -521,6 +521,10 @@ pub fn mention_candidates(conversation_id: &str, query: &str) -> Vec<MentionCand
                 name: "Designers".to_owned(),
                 member_count: Some(3),
             },
+            MentionCandidate::Bot {
+                bot_id: BOT_ID.to_owned(),
+                name: BOT_APP_NAME.to_owned(),
+            },
         ]
         .into_iter()
         .filter(|candidate| matches(candidate.display_name()))
@@ -2781,6 +2785,15 @@ mod tests {
             mention_candidates("demo-channel-1-1", "desi")[0],
             MentionCandidate::Tag { .. }
         ));
+        assert!(matches!(
+            &mention_candidates("demo-channel-1-1", "wiki")[..],
+            [MentionCandidate::Bot { bot_id, .. }] if bot_id == BOT_ID
+        ));
+        assert!(
+            mention_candidates("demo-chat-release", "wiki")
+                .iter()
+                .all(|candidate| !matches!(candidate, MentionCandidate::Bot { .. }))
+        );
     }
 
     #[test]

@@ -51,6 +51,15 @@ impl MentionInput {
         }
     }
 
+    pub fn bot(bot_id: &str, text: &str) -> Self {
+        MentionInput {
+            target: MentionTarget::Bot {
+                bot_id: bot_id.to_owned(),
+            },
+            text: text.to_owned(),
+        }
+    }
+
     pub fn tag(tag_id: &str, text: &str) -> Self {
         MentionInput {
             target: MentionTarget::Tag {
